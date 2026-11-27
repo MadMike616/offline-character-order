@@ -1,5 +1,7 @@
 # Offline Character Order
 
+Current release: 1.9.37. Removed verbose character and widget diagnostic logging. Sorting controls and saved custom orders are unchanged.
+
 **Version 0.9.37** is a D2RLoader plugin that sorts the Offline character list in Diablo II: Resurrected. D2RLoader lists the author as MadMike. It changes the order of the character rows and their click targets, and keeps the preview and selection border synchronized. It does not edit character save files. The sort panel hides while modal overlays are open and closes when navigating away from character select.
 
 ## Sort modes

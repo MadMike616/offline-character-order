@@ -255,7 +255,6 @@ std::atomic<HHOOK> CustomOrderKeyboardHook{};
 bool DatasetKnown{};
 bool SelectionOffsetKnown{};
 std::int32_t SelectionOffsetY{};
-void* LastSyncedSelectionWidget{};
 void* SelectedCharacterWidget{};
 std::string SelectedCharacterName{};
 std::int32_t LastObservedNativeSelectedIndex{-2};
@@ -264,12 +263,10 @@ std::atomic_bool OfflineSelectionActive{};
 std::atomic_bool SortPanelSuppressedByOverlay{};
 std::vector<std::string> OpenUiOverlayPanels{};
 std::atomic_bool ReportedRowAccessFailure{};
-std::atomic_bool DiagnosticCapturedThisScreen{};
 std::atomic_bool DeferredUiUpdatePending{};
 std::atomic_bool SortPanelSyncPending{};
 std::atomic_bool SortModeApplyPending{};
 std::atomic_bool DeferredUpdatesStartedThisScreen{};
-std::atomic_bool DeferredDiagnosticCapturedThisScreen{};
 std::atomic<std::uint32_t> DeferredUiUpdateBudget{};
 
 constexpr D2RL::PluginInfo Info{
@@ -277,7 +274,7 @@ constexpr D2RL::PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "offline-character-order",
     .name = "Offline Character Order",
-    .version = "0.9.37",
+    .version = "1.9.37",
     .author = "MadMike",
     .description = "Sorts Offline characters with an in-game sort mode panel.",
     .flags = D2RL::PluginFlags::Client | D2RL::PluginFlags::NativeHooks,
@@ -890,306 +887,6 @@ auto ReadRows(void* list, std::vector<CharacterRow>& rows,
     return true;
 }
 
-void LogMatchingTextWidgets(void* root, const std::vector<CharacterRow>& rows,
-        const char* stage) noexcept {
-    try {
-        std::array<WidgetNode, 1024> pending{};
-        std::array<void*, 1024> visited{};
-        std::size_t pendingCount = 0;
-        std::size_t visitedCount = 0;
-        std::uint64_t rootChildren{};
-        std::int32_t rootCount{};
-        if (!ReadField(root, WidgetChildrenOffset, rootChildren)
-                || !ReadField(root, WidgetChildCountOffset, rootCount)
-                || rootCount < 0 || rootCount > 256
-                || (rootCount > 0 && !MemoryRange(
-                    reinterpret_cast<const void*>(rootChildren),
-                    static_cast<std::size_t>(rootCount) * sizeof(void*)))) {
-            D2RL::LogWarn(Context,
-                "OfflineCharacterOrder 0.9.37: diagnostic root could not be enumerated.");
-            return;
-        }
-        for (std::int32_t index = 0; index < rootCount; ++index) {
-            pending[pendingCount++] = {
-                *reinterpret_cast<void**>(rootChildren
-                    + static_cast<std::uintptr_t>(index) * sizeof(void*)),
-                1,
-            };
-        }
-        while (pendingCount > 0 && visitedCount < visited.size()) {
-            const auto entry = pending[--pendingCount];
-            if (entry.widget == nullptr || entry.depth > 16
-                    || !MemoryRange(entry.widget, WidgetNameOffset + sizeof(void*))) {
-                continue;
-            }
-            bool duplicate = false;
-            for (std::size_t index = 0; index < visitedCount; ++index) {
-                if (visited[index] == entry.widget) {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (duplicate) continue;
-            visited[visitedCount++] = entry.widget;
-
-            std::uint64_t vtable{};
-            std::uint64_t textPointer{};
-            std::string text;
-            if (ReadField(entry.widget, 0, vtable)
-                    && vtable == reinterpret_cast<std::uintptr_t>(Base) + TextWidgetVtableRva
-                    && ReadField(entry.widget, TextWidgetValueOffset, textPointer)
-                    && ReadTextBytes(reinterpret_cast<const char*>(textPointer), text,
-                        MaximumMetadataLength)) {
-                const bool matchesRow = std::any_of(rows.begin(), rows.end(),
-                    [&text](const auto& row) {
-                        return EqualInsensitive(text, row.name);
-                    });
-                std::string widgetName;
-                (void)ReadWidgetLabel(entry.widget, widgetName);
-                if (matchesRow || (widgetName == "Level&Class"
-                        && std::strcmp(stage, "before-sort") == 0)) {
-                    std::uint64_t parent{};
-                    std::uint32_t x{};
-                    std::uint32_t y{};
-                    std::uint8_t visibleFlag{};
-                    (void)ReadField(entry.widget, WidgetParentOffset, parent);
-                    (void)ReadField(entry.widget, RowPositionOffset, x);
-                    (void)ReadField(entry.widget, RowPositionOffset + sizeof(x), y);
-                    (void)ReadField(entry.widget, WidgetVisibleFlagOffset, visibleFlag);
-                    D2RL::LogInfoF(Context,
-                        "OfflineCharacterOrder 0.9.37: %s text-widget=%p name=%s text=%s parent=%p local=%u,%u visibleFlag=%u",
-                        stage, entry.widget, widgetName.c_str(), text.c_str(),
-                        reinterpret_cast<void*>(parent), x, y,
-                        static_cast<unsigned>(visibleFlag));
-                }
-            }
-
-            std::uint64_t children{};
-            std::int32_t childCount{};
-            if (!ReadField(entry.widget, WidgetChildrenOffset, children)
-                    || !ReadField(entry.widget, WidgetChildCountOffset, childCount)
-                    || childCount <= 0 || childCount > 256
-                    || pendingCount + static_cast<std::size_t>(childCount) > pending.size()
-                    || !MemoryRange(reinterpret_cast<const void*>(children),
-                        static_cast<std::size_t>(childCount) * sizeof(void*))) {
-                continue;
-            }
-            for (std::int32_t index = 0; index < childCount; ++index) {
-                pending[pendingCount++] = {
-                    *reinterpret_cast<void**>(children
-                        + static_cast<std::uintptr_t>(index) * sizeof(void*)),
-                    entry.depth + 1,
-                };
-            }
-        }
-        D2RL::LogInfoF(Context,
-            "OfflineCharacterOrder 0.9.37: %s scanned=%zu pending=%zu",
-            stage, visitedCount, pendingCount);
-    } catch (...) {
-        D2RL::LogWarn(Context,
-            "OfflineCharacterOrder 0.9.37: text-widget diagnostics stopped safely.");
-    }
-}
-
-void LogSelectionOverlaySnapshot(void* list, const char* stage,
-        std::int32_t selectedIndex) noexcept {
-    try {
-        auto* const widget = FindNamedWidget(list, "Selection");
-        if (widget == nullptr) {
-            D2RL::LogInfoF(Context,
-                "OfflineCharacterOrder 0.9.37: %s selection-widget=not-found selectedIndex=%d",
-                stage, selectedIndex);
-            return;
-        }
-        std::uint64_t vtable{};
-        std::uint64_t children{};
-        std::int32_t childCount{};
-        std::uint32_t x{};
-        std::uint32_t y{};
-        std::uint32_t width{};
-        std::uint32_t height{};
-        std::uint8_t visibleFlag{};
-        (void)ReadField(widget, 0, vtable);
-        (void)ReadField(widget, WidgetChildrenOffset, children);
-        (void)ReadField(widget, WidgetChildCountOffset, childCount);
-        (void)ReadField(widget, RowPositionOffset, x);
-        (void)ReadField(widget, RowPositionOffset + sizeof(x), y);
-        (void)ReadField(widget, RowSizeOffset, width);
-        (void)ReadField(widget, RowSizeOffset + sizeof(width), height);
-        (void)ReadField(widget, WidgetVisibleFlagOffset, visibleFlag);
-        const auto vtableRva = vtable >= reinterpret_cast<std::uintptr_t>(Base)
-            ? vtable - reinterpret_cast<std::uintptr_t>(Base) : 0;
-        D2RL::LogInfoF(Context,
-            "OfflineCharacterOrder 0.9.37: %s selection-widget=%p vtableRva=0x%llX rect=%u,%u,%u,%u visibleFlag=%u selectedIndex=%d children=%d",
-            stage, widget, static_cast<unsigned long long>(vtableRva),
-            x, y, width, height, static_cast<unsigned>(visibleFlag),
-            selectedIndex, childCount);
-        if (childCount <= 0 || childCount > 32
-                || !MemoryRange(reinterpret_cast<const void*>(children),
-                    static_cast<std::size_t>(childCount) * sizeof(void*))) {
-            return;
-        }
-        for (std::int32_t index = 0; index < childCount; ++index) {
-            auto* const child = *reinterpret_cast<void**>(children
-                + static_cast<std::uintptr_t>(index) * sizeof(void*));
-            if (child == nullptr) continue;
-            std::string childName;
-            std::uint64_t childVtable{};
-            std::uint32_t childX{};
-            std::uint32_t childY{};
-            std::uint32_t childWidth{};
-            std::uint32_t childHeight{};
-            std::uint8_t childVisible{};
-            (void)ReadWidgetLabel(child, childName);
-            (void)ReadField(child, 0, childVtable);
-            (void)ReadField(child, RowPositionOffset, childX);
-            (void)ReadField(child, RowPositionOffset + sizeof(childX), childY);
-            (void)ReadField(child, RowSizeOffset, childWidth);
-            (void)ReadField(child, RowSizeOffset + sizeof(childWidth), childHeight);
-            (void)ReadField(child, WidgetVisibleFlagOffset, childVisible);
-            const auto childVtableRva = childVtable >= reinterpret_cast<std::uintptr_t>(Base)
-                ? childVtable - reinterpret_cast<std::uintptr_t>(Base) : 0;
-            D2RL::LogInfoF(Context,
-                "OfflineCharacterOrder 0.9.37: %s selection-child[%d]=%p name=%s vtableRva=0x%llX rect=%u,%u,%u,%u visibleFlag=%u",
-                stage, index, child, childName.c_str(),
-                static_cast<unsigned long long>(childVtableRva),
-                childX, childY, childWidth, childHeight,
-                static_cast<unsigned>(childVisible));
-        }
-    } catch (...) {
-        D2RL::LogWarn(Context,
-            "OfflineCharacterOrder 0.9.37: selection-widget diagnostics stopped safely.");
-    }
-}
-
-void LogRowVisualChildren(void* list, const char* stage) noexcept {
-    try {
-        std::vector<CharacterRow> rows;
-        void* array{};
-        std::int32_t selectedIndex{};
-        if (!ReadRows(list, rows, array, selectedIndex)) {
-            D2RL::LogWarn(Context,
-                "OfflineCharacterOrder 0.9.37: row-child diagnostic could not validate rows.");
-            return;
-        }
-        for (std::size_t rowIndex = 0; rowIndex < rows.size(); ++rowIndex) {
-            std::uint64_t rowVtable{};
-            std::uint64_t children{};
-            std::int32_t childCount{};
-            (void)ReadField(rows[rowIndex].widget, 0, rowVtable);
-            if (!ReadField(rows[rowIndex].widget, WidgetChildrenOffset, children)
-                    || !ReadField(rows[rowIndex].widget, WidgetChildCountOffset, childCount)
-                    || childCount < 0 || childCount > 64
-                    || (childCount > 0 && !MemoryRange(
-                        reinterpret_cast<const void*>(children),
-                        static_cast<std::size_t>(childCount) * sizeof(void*)))) {
-                continue;
-            }
-            const auto rowVtableRva = rowVtable >= reinterpret_cast<std::uintptr_t>(Base)
-                ? rowVtable - reinterpret_cast<std::uintptr_t>(Base) : 0;
-            D2RL::LogInfoF(Context,
-                "OfflineCharacterOrder 0.9.37: %s row[%zu] name=%s widget=%p vtableRva=0x%llX children=%d rect=%u,%u,%u,%u",
-                stage, rowIndex, rows[rowIndex].name.c_str(), rows[rowIndex].widget,
-                static_cast<unsigned long long>(rowVtableRva), childCount,
-                rows[rowIndex].x, rows[rowIndex].y,
-                rows[rowIndex].width, rows[rowIndex].height);
-            for (std::int32_t childIndex = 0; childIndex < childCount; ++childIndex) {
-                auto* const child = *reinterpret_cast<void**>(children
-                    + static_cast<std::uintptr_t>(childIndex) * sizeof(void*));
-                if (child == nullptr) continue;
-                std::string childName;
-                std::uint64_t childVtable{};
-                std::uint32_t x{};
-                std::uint32_t y{};
-                std::uint32_t width{};
-                std::uint32_t height{};
-                std::uint8_t visibleFlag{};
-                std::int32_t grandchildCount{};
-                (void)ReadWidgetLabel(child, childName);
-                (void)ReadField(child, 0, childVtable);
-                (void)ReadField(child, RowPositionOffset, x);
-                (void)ReadField(child, RowPositionOffset + sizeof(x), y);
-                (void)ReadField(child, RowSizeOffset, width);
-                (void)ReadField(child, RowSizeOffset + sizeof(width), height);
-                (void)ReadField(child, WidgetVisibleFlagOffset, visibleFlag);
-                (void)ReadField(child, WidgetChildCountOffset, grandchildCount);
-                const auto childVtableRva = childVtable >= reinterpret_cast<std::uintptr_t>(Base)
-                    ? childVtable - reinterpret_cast<std::uintptr_t>(Base) : 0;
-                D2RL::LogInfoF(Context,
-                    "OfflineCharacterOrder 0.9.37: %s row[%zu].child[%d]=%p name=%s vtableRva=0x%llX rect=%u,%u,%u,%u visibleFlag=%u children=%d",
-                    stage, rowIndex, childIndex, child, childName.c_str(),
-                    static_cast<unsigned long long>(childVtableRva),
-                    x, y, width, height, static_cast<unsigned>(visibleFlag),
-                    grandchildCount);
-            }
-        }
-    } catch (...) {
-        D2RL::LogWarn(Context,
-            "OfflineCharacterOrder 0.9.37: row-child diagnostics stopped safely.");
-    }
-}
-
-auto FormatRowSnapshot(void* list, char* output, std::size_t outputSize,
-        std::int32_t& selectedIndex) -> bool {
-    if (output == nullptr || outputSize == 0) return false;
-    output[0] = '\0';
-    std::uint64_t vector{};
-    std::uint64_t array{};
-    std::int32_t count{};
-    if (!ReadField(list, ListVectorOffset, vector)
-            || !ReadField(reinterpret_cast<void*>(vector), VectorDataOffset, array)
-            || !ReadField(reinterpret_cast<void*>(vector), VectorSizeOffset, count)
-            || !ReadField(list, ListSelectedIndexOffset, selectedIndex)
-            || count <= 0 || count > MaximumCharacterRows
-            || !MemoryRange(reinterpret_cast<const void*>(array),
-                static_cast<std::size_t>(count) * sizeof(void*))) {
-        return false;
-    }
-    std::size_t used = 0;
-    for (std::int32_t index = 0; index < count; ++index) {
-        auto* const row = *reinterpret_cast<void**>(array
-            + static_cast<std::uintptr_t>(index) * sizeof(void*));
-        std::string name;
-        std::uint32_t y{};
-        std::uint64_t rowVtable{};
-        if (row == nullptr
-                || !ReadField(row, 0, rowVtable)
-                || rowVtable != reinterpret_cast<std::uintptr_t>(Base) + RowWidgetVtableRva
-                || !ReadCharacterName(row, name)
-                || !ReadField(row, RowPositionOffset + sizeof(std::uint32_t), y)) {
-            return false;
-        }
-        const auto written = std::snprintf(output + used, outputSize - used,
-            "%s%s=%p@%u", index == 0 ? "" : ",", name.c_str(), row, y);
-        if (written < 0 || static_cast<std::size_t>(written) >= outputSize - used) {
-            return false;
-        }
-        used += static_cast<std::size_t>(written);
-    }
-    return true;
-}
-
-void LogRowSnapshot(const char* stage, void* list) noexcept {
-    try {
-        std::array<char, 2048> rows{};
-        std::int32_t selectedIndex = -2;
-        const bool readable = FormatRowSnapshot(
-            list, rows.data(), rows.size(), selectedIndex);
-        D2RL::LogInfoF(Context,
-            "OfflineCharacterOrder 0.9.37: %s selectedIndex=%d rows=%s",
-            stage, selectedIndex, readable ? rows.data() : "unreadable");
-        if (readable) {
-            LogSelectionOverlaySnapshot(list, stage, selectedIndex);
-            if (std::strcmp(stage, "before-sort") == 0
-                    || std::strcmp(stage, "deferred-after-update") == 0) {
-                LogRowVisualChildren(list, stage);
-            }
-        }
-    } catch (...) {
-        D2RL::LogWarn(Context, "OfflineCharacterOrder 0.9.37: row snapshot could not be formatted.");
-    }
-}
-
 auto Names(const std::vector<CharacterRow>& rows) -> std::vector<std::string> {
     std::vector<std::string> result;
     result.reserve(rows.size());
@@ -1276,11 +973,6 @@ void CaptureNativeLayout(void* list, const std::vector<CharacterRow>& rows,
         if (nearestDistance <= maxRowRelativeOffset) {
             SelectionOffsetY = static_cast<std::int32_t>(nearestOffset);
             SelectionOffsetKnown = true;
-            if (selectedIndex < 0 || nearestSlot != static_cast<std::size_t>(selectedIndex)) {
-                D2RL::LogInfoF(Context,
-                    "OfflineCharacterOrder 0.9.37: selector geometry matched native slot=%zu while selectedIndex=%d; using row-relative offset=%d",
-                    nearestSlot, selectedIndex, SelectionOffsetY);
-            }
         }
     }
     DatasetSignature = std::move(signature);
@@ -1453,10 +1145,8 @@ auto UpdateRows(void* list, bool* existingDatasetChanged = nullptr) -> bool {
         }
     }
 
-    bool orderChanged = false;
     bool positionsChanged = false;
     for (std::size_t index = 0; index < displayedRows.size(); ++index) {
-        if (rows[index].widget != displayedRows[index].widget) orderChanged = true;
         if (displayedRows[index].x != SlotPositions[index].x
                 || displayedRows[index].y != SlotPositions[index].y) {
             positionsChanged = true;
@@ -1475,30 +1165,10 @@ auto UpdateRows(void* list, bool* existingDatasetChanged = nullptr) -> bool {
     if (displaySelectedIndex >= 0) {
         if (!SelectionOffsetKnown || !SyncSelectionOverlay(list, displaySelectedIndex)) {
             D2RL::LogWarn(Context,
-            "OfflineCharacterOrder 0.9.37: selection overlay could not be synchronized; row order remains applied.");
-        } else if (selectedWidget != nullptr
-                && selectedWidget != LastSyncedSelectionWidget) {
-            auto* const selection = FindNamedWidget(list, "Selection");
-            std::int32_t overlayY{};
-            if (selection != nullptr
-                    && ReadField(selection, RowPositionOffset + sizeof(std::int32_t), overlayY)) {
-                D2RL::LogInfoF(Context,
-                    "OfflineCharacterOrder 0.9.37: selection synced character=%s index=%d rowY=%u overlayY=%d offset=%d",
-                    displayedRows[static_cast<std::size_t>(displaySelectedIndex)].name.c_str(),
-                    displaySelectedIndex,
-                    SlotPositions[static_cast<std::size_t>(displaySelectedIndex)].y,
-                    overlayY, SelectionOffsetY);
-            }
-            LastSyncedSelectionWidget = selectedWidget;
+            "OfflineCharacterOrder 1.9.37: selection overlay could not be synchronized; row order remains applied.");
         }
     }
 
-    if (positionsChanged) {
-        D2RL::LogInfoF(Context,
-            "OfflineCharacterOrder 0.9.37: applied mode=%s rows=%zu visualOrderChanged=%d positionsChanged=%d nativeSelectedIndex=%d displaySelectedIndex=%d",
-            ModeName(CurrentMode), rows.size(), orderChanged ? 1 : 0,
-            positionsChanged ? 1 : 0, selectedIndex, displaySelectedIndex);
-    }
     return true;
 }
 
@@ -1870,9 +1540,6 @@ void __cdecl CustomOrderMoveUiCallback(
             Context->LogWarn("OfflineCharacterOrder: custom order changed for this session, but the TOML file could not be updated.");
         }
         RefreshSortPanelLabel();
-        D2RL::LogInfoF(Context,
-            "OfflineCharacterOrder 0.9.37: custom order moved character=%s direction=%d",
-            displayedRows[static_cast<std::size_t>(selectedRow)].name.c_str(), action->direction);
     } catch (...) {
         Context->LogError("OfflineCharacterOrder: custom move failed safely; the current list was not changed further.");
     }
@@ -2078,9 +1745,6 @@ auto __cdecl OnSortPanelUiMessage(
                 bool sortPanelOpen{};
                 if (OfflineSelectionActive.load(std::memory_order_acquire)
                         && IsSortPanelOpen(sortPanelOpen) && sortPanelOpen) {
-                    D2RL::LogInfoF(Context,
-                        "OfflineCharacterOrder 0.9.37: suppressing sort panel for external panel=%.*s",
-                        static_cast<int>(message.size()), message.data());
                     SuppressSortPanelForOverlay(message);
                 }
                 return D2RL::SharedEvents::UiMessageAction::Continue;
@@ -2136,11 +1800,8 @@ auto __cdecl OnSortPanelUiMessage(
     CurrentMode = CycleSortMode(CurrentMode, direction);
     CustomModeActive.store(CurrentMode == SortMode::Custom,
         std::memory_order_release);
-    D2RL::LogInfoF(Context,
-        "OfflineCharacterOrder 0.9.37: sort arrow selected mode=%s direction=%d",
-        ModeName(CurrentMode), direction);
     if (!PersistCurrentSortMode()) {
-        Context->LogWarn("OfflineCharacterOrder 0.9.37: selected sort mode is active, but the config file could not be updated.");
+        Context->LogWarn("OfflineCharacterOrder 1.9.37: selected sort mode is active, but the config file could not be updated.");
     }
     SortModeApplyPending.store(true, std::memory_order_release);
     RefreshSortPanelLabel();
@@ -2166,7 +1827,7 @@ void __cdecl SortPanelUiCallback(const D2RL::PluginContext*, void*) noexcept {
             Context, SortPanelRegistrationHandle);
         if (result != D2RL::Panels::Result::Success) {
             D2RL::LogWarnF(Context,
-                "OfflineCharacterOrder 0.9.37: sort panel could not be opened (result=%u).",
+                "OfflineCharacterOrder 1.9.37: sort panel could not be opened (result=%u).",
                 static_cast<unsigned>(result));
             return;
         }
@@ -2183,10 +1844,10 @@ void __cdecl SortPanelUiCallback(const D2RL::PluginContext*, void*) noexcept {
         if (ReadField(activePanel, CharacterSelectListOffset, list) && list != 0) {
             try {
                 if (!UpdateRows(reinterpret_cast<void*>(list))) {
-                    Context->LogWarn("OfflineCharacterOrder 0.9.37: selected sort mode could not be applied to the current character list.");
+                    Context->LogWarn("OfflineCharacterOrder 1.9.37: selected sort mode could not be applied to the current character list.");
                 }
             } catch (...) {
-                Context->LogError("OfflineCharacterOrder 0.9.37: sort mode update failed; the current list was left unchanged.");
+                Context->LogError("OfflineCharacterOrder 1.9.37: sort mode update failed; the current list was left unchanged.");
             }
         }
     }
@@ -2208,7 +1869,7 @@ void ScheduleSortPanelSync() noexcept {
     if (result != D2RL::Threads::Result::Success) {
         SortPanelSyncPending.store(false, std::memory_order_release);
         D2RL::LogWarnF(Context,
-            "OfflineCharacterOrder 0.9.37: sort panel UI scheduling failed with result=%u.",
+            "OfflineCharacterOrder 1.9.37: sort panel UI scheduling failed with result=%u.",
             static_cast<unsigned>(result));
     }
 }
@@ -2291,7 +1952,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
                 D2RL::ResourceServiceRequiredSize)
             || SortPanelResourceService->registerResource == nullptr
             || SortPanelResourceService->unregisterResource == nullptr) {
-        context->LogWarn("OfflineCharacterOrder 0.9.37: ResourceService is unavailable; the sort buttons will not be shown.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: ResourceService is unavailable; the sort buttons will not be shown.");
         return false;
     }
     if (context->QueryService(&SortPanelService)
@@ -2303,7 +1964,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
             || SortPanelService->getPanelInfo == nullptr
             || SortPanelService->openPanel == nullptr
             || SortPanelService->closePanel == nullptr) {
-        context->LogWarn("OfflineCharacterOrder 0.9.37: PanelService is unavailable; the sort buttons will not be shown.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: PanelService is unavailable; the sort buttons will not be shown.");
         return false;
     }
     if (context->QueryService(&SortPanelEventService)
@@ -2312,7 +1973,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
                 D2RL::SharedEventServiceRequiredSize)
             || SortPanelEventService->registerUiMessageListener == nullptr
             || SortPanelEventService->unregisterUiMessageListener == nullptr) {
-        context->LogWarn("OfflineCharacterOrder 0.9.37: SharedEventService is unavailable; the sort buttons will not be shown.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: SharedEventService is unavailable; the sort buttons will not be shown.");
         return false;
     }
     if (context->QueryService(&SortPanelWidgetService)
@@ -2323,7 +1984,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
             || SortPanelWidgetService->findWidget == nullptr
             || SortPanelWidgetService->setWidgetVisible == nullptr) {
         SortPanelWidgetService = nullptr;
-        context->LogWarn("OfflineCharacterOrder 0.9.37: WidgetService is unavailable; the mode label cannot be synchronized.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: WidgetService is unavailable; the mode label cannot be synchronized.");
         return false;
     }
     std::vector<std::uint8_t> leftArrow;
@@ -2335,7 +1996,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
                 rightArrow)
             || !LoadEmbeddedResource(OFFLINE_CHARACTER_ORDER_MODE_PLAQUE_RESOURCE_ID,
                 modePlaque)) {
-        context->LogWarn("OfflineCharacterOrder 0.9.37: embedded sort artwork could not be loaded.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: embedded sort artwork could not be loaded.");
         return false;
     }
     if (!BuildSortPanelLayout()) {
@@ -2355,7 +2016,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
             || !RegisterSortPanelResource(context,
                 OfflineCharacterOrder::SortPanel::PlaqueResourcePath,
                 modePlaque.data(), modePlaque.size(), SortPanelArtworkHandles[2])) {
-        context->LogWarn("OfflineCharacterOrder 0.9.37: sort panel layout or artwork registration failed.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: sort panel layout or artwork registration failed.");
         UnregisterSortPanelResources();
         return false;
     }
@@ -2368,7 +2029,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
     if (SortPanelService->registerPanel(context, &panel,
             &SortPanelRegistrationHandle) != D2RL::Panels::Result::Success
             || SortPanelRegistrationHandle == D2RL::Panels::InvalidHandle) {
-        context->LogWarn("OfflineCharacterOrder 0.9.37: sort panel could not be registered.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: sort panel could not be registered.");
         UnregisterSortPanelResources();
         return false;
     }
@@ -2384,7 +2045,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
     if (SortPanelEventService->registerUiMessageListener(context, &listener,
             &SortPanelMessageHandle) != D2RL::SharedEvents::Result::Success
             || SortPanelMessageHandle == D2RL::SharedEvents::InvalidHandle) {
-        context->LogWarn("OfflineCharacterOrder 0.9.37: sort panel arrow listener could not be registered.");
+        context->LogWarn("OfflineCharacterOrder 1.9.37: sort panel arrow listener could not be registered.");
         (void)SortPanelService->unregisterPanel(context,
             SortPanelRegistrationHandle);
         SortPanelRegistrationHandle = D2RL::Panels::InvalidHandle;
@@ -2419,7 +2080,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
         GameplayLifecycleService = nullptr;
         return false;
     }
-    context->LogInfo("OfflineCharacterOrder 0.9.37: Offline sort arrows registered.");
+    context->LogInfo("OfflineCharacterOrder 1.9.37: Offline sort arrows registered.");
     return true;
 }
 
@@ -2475,28 +2136,20 @@ void __cdecl DeferredUiSortCallback(
         DeferredUiUpdateBudget.store(0, std::memory_order_release);
         return;
     }
-    const bool capture = !DeferredDiagnosticCapturedThisScreen.exchange(
-        true, std::memory_order_acq_rel);
-    if (capture) {
-        LogRowSnapshot("deferred-before-update", reinterpret_cast<void*>(list));
-    }
     try {
         if (!UpdateRows(reinterpret_cast<void*>(list))) {
             if (!ReportedRowAccessFailure.exchange(true, std::memory_order_acq_rel)
                     && Context != nullptr) {
-                Context->LogWarn("OfflineCharacterOrder 0.9.37: deferred row layout validation failed; no changes were made in that update.");
+                Context->LogWarn("OfflineCharacterOrder 1.9.37: deferred row layout validation failed; no changes were made in that update.");
             }
         } else {
             ObserveStableCustomOrderList(reinterpret_cast<void*>(list));
-        }
-        if (capture) {
-            LogRowSnapshot("deferred-after-update", reinterpret_cast<void*>(list));
         }
     } catch (...) {
         Operational.store(false, std::memory_order_release);
         DeferredUiUpdateBudget.store(0, std::memory_order_release);
         if (Context != nullptr) {
-            Context->LogError("OfflineCharacterOrder 0.9.37: deferred UI update failed; sorting was disabled for this session.");
+            Context->LogError("OfflineCharacterOrder 1.9.37: deferred UI update failed; sorting was disabled for this session.");
         }
         return;
     }
@@ -2522,7 +2175,7 @@ void ScheduleDeferredUiSortUpdate() noexcept {
         DeferredUiUpdateBudget.store(0, std::memory_order_release);
         if (Context != nullptr) {
             D2RL::LogWarnF(Context,
-                "OfflineCharacterOrder 0.9.37: UI-thread scheduling failed with result=%u.",
+                "OfflineCharacterOrder 1.9.37: UI-thread scheduling failed with result=%u.",
                 static_cast<unsigned>(result));
         }
     }
@@ -2532,7 +2185,6 @@ void ResetCharacterListState(bool clearNativeOrder = true) noexcept {
     DatasetKnown = false;
     SelectionOffsetKnown = false;
     SelectionOffsetY = 0;
-    LastSyncedSelectionWidget = nullptr;
     SelectedCharacterWidget = nullptr;
     SelectedCharacterName.clear();
     LastObservedNativeSelectedIndex = -2;
@@ -2551,9 +2203,7 @@ void ResetScreenState() noexcept {
     SortPanelSuppressedByOverlay.store(false, std::memory_order_release);
     ShutdownCustomOrderKeyboardHook();
     ReportedRowAccessFailure.store(false, std::memory_order_release);
-    DiagnosticCapturedThisScreen.store(false, std::memory_order_release);
     DeferredUpdatesStartedThisScreen.store(false, std::memory_order_release);
-    DeferredDiagnosticCapturedThisScreen.store(false, std::memory_order_release);
     DeferredUiUpdateBudget.store(0, std::memory_order_release);
     SortModeApplyPending.store(false, std::memory_order_release);
     for (auto& action : CustomOrderInputActions) {
@@ -2607,18 +2257,6 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
         return original != nullptr ? original(panel, event) : nullptr;
     }
     const bool datasetKnownBeforeEvent = DatasetKnown;
-    const bool captureDiagnostic = !DiagnosticCapturedThisScreen.exchange(
-        true, std::memory_order_acq_rel);
-    if (captureDiagnostic) {
-        LogRowSnapshot("before-sort", reinterpret_cast<void*>(list));
-        std::vector<CharacterRow> diagnosticRows;
-        void* diagnosticArray{};
-        std::int32_t selectedIndex{};
-        if (ReadRows(reinterpret_cast<void*>(list), diagnosticRows,
-                diagnosticArray, selectedIndex)) {
-            LogMatchingTextWidgets(panel, diagnosticRows, "before-sort");
-        }
-    }
     // D2R rebuilds this list during later panel events. Reapply the sort on
     // both sides of the native handler so hit testing always sees displayed rows.
     bool datasetChangedBeforeEvent = false;
@@ -2626,25 +2264,15 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
         if (!UpdateRows(reinterpret_cast<void*>(list), &datasetChangedBeforeEvent)
                 && !ReportedRowAccessFailure.exchange(true, std::memory_order_acq_rel)
                 && Context != nullptr) {
-            Context->LogWarn("OfflineCharacterOrder 0.9.37: row layout validation failed; no changes were made in that update.");
+            Context->LogWarn("OfflineCharacterOrder 1.9.37: row layout validation failed; no changes were made in that update.");
         }
     } catch (...) {
         Operational.store(false, std::memory_order_release);
         if (Context != nullptr) {
-            Context->LogError("OfflineCharacterOrder 0.9.37: update failed before the native event; sorting was disabled for this session.");
+            Context->LogError("OfflineCharacterOrder 1.9.37: update failed before the native event; sorting was disabled for this session.");
         }
     }
 
-    if (captureDiagnostic) {
-        LogRowSnapshot("before-native-event", reinterpret_cast<void*>(list));
-        std::vector<CharacterRow> diagnosticRows;
-        void* diagnosticArray{};
-        std::int32_t selectedIndex{};
-        if (ReadRows(reinterpret_cast<void*>(list), diagnosticRows,
-                diagnosticArray, selectedIndex)) {
-            LogMatchingTextWidgets(panel, diagnosticRows, "after-sort");
-        }
-    }
     const auto originalResult = original != nullptr ? original(panel, event) : nullptr;
 
     std::vector<CharacterRow> rowsAfterEvent;
@@ -2669,9 +2297,6 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
                     static_cast<std::size_t>(selectedIndexAfterEvent)];
                 SelectedCharacterWidget = nativeSelection.widget;
                 SelectedCharacterName = nativeSelection.name;
-                D2RL::LogInfoF(Context,
-                    "OfflineCharacterOrder 0.9.37: initial list adopted native selection=%s index=%d",
-                    SelectedCharacterName.c_str(), selectedIndexAfterEvent);
             }
             selectionChanged = true;
             LastObservedNativeSelectedIndex = selectedIndexAfterEvent;
@@ -2707,9 +2332,6 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
         // order separately so every other mode keeps its own click mapping.
         ResetCharacterListState(false);
         selectionChanged = false;
-        D2RL::LogInfoF(Context,
-            "OfflineCharacterOrder 0.9.37: character list rebuilt; refreshing row layout while preserving native index order (rows=%zu)",
-            rowsAfterEvent.size());
         DeferredUiUpdateBudget.store(8, std::memory_order_release);
         ScheduleDeferredUiSortUpdate();
     }
@@ -2720,13 +2342,13 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
                 && !UpdateRows(reinterpret_cast<void*>(list))
                 && !ReportedRowAccessFailure.exchange(true, std::memory_order_acq_rel)
                 && Context != nullptr) {
-            Context->LogWarn("OfflineCharacterOrder 0.9.37: row layout validation failed after the native event; no changes were made in that update.");
+            Context->LogWarn("OfflineCharacterOrder 1.9.37: row layout validation failed after the native event; no changes were made in that update.");
         }
     } catch (...) {
         Operational.store(false, std::memory_order_release);
         DeferredUiUpdateBudget.store(0, std::memory_order_release);
         if (Context != nullptr) {
-            Context->LogError("OfflineCharacterOrder 0.9.37: update failed after the native event; sorting was disabled for this session.");
+            Context->LogError("OfflineCharacterOrder 1.9.37: update failed after the native event; sorting was disabled for this session.");
         }
     }
 
@@ -2734,16 +2356,6 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
             std::memory_order_acq_rel)) {
         DeferredUiUpdateBudget.store(8, std::memory_order_release);
         ScheduleDeferredUiSortUpdate();
-    }
-    if (captureDiagnostic) {
-        LogRowSnapshot("after-native-event", reinterpret_cast<void*>(list));
-        std::vector<CharacterRow> diagnosticRows;
-        void* diagnosticArray{};
-        std::int32_t selectedIndex{};
-        if (ReadRows(reinterpret_cast<void*>(list), diagnosticRows,
-                diagnosticArray, selectedIndex)) {
-            LogMatchingTextWidgets(panel, diagnosticRows, "after-native-event");
-        }
     }
     ScheduleSortPanelSync();
     return originalResult;
@@ -2789,20 +2401,20 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(
             || UiThreadService->serviceSize < D2RL::ThreadServiceRequiredSize
             || UiThreadService->runOnUiThread == nullptr) {
         UiThreadService = nullptr;
-        Context->LogWarn("OfflineCharacterOrder 0.9.37: UI-thread service unavailable; deferred refresh will be skipped.");
+        Context->LogWarn("OfflineCharacterOrder 1.9.37: UI-thread service unavailable; deferred refresh will be skipped.");
     }
     if (!Context->InstallInlineHook(CharacterSelectEventRva,
             CharacterSelectEventExpected.data(),
             static_cast<std::uint32_t>(CharacterSelectEventExpected.size()),
             CharacterSelectEventHook, &OriginalCharacterSelectEvent)
             || OriginalCharacterSelectEvent == nullptr) {
-        Context->LogError("OfflineCharacterOrder 0.9.37: CharacterSelectPanel event hook could not be installed.");
+        Context->LogError("OfflineCharacterOrder 1.9.37: CharacterSelectPanel event hook could not be installed.");
         return false;
     }
     (void)InitializeSortPanel(Context);
     Operational.store(true, std::memory_order_release);
     D2RL::LogInfoF(Context,
-        "Offline Character Order 0.9.37 active; mode=%s, changes apply only to the Offline character list.",
+        "Offline Character Order 1.9.37 active; mode=%s, changes apply only to the Offline character list.",
         ModeName(CurrentMode));
     return true;
 }

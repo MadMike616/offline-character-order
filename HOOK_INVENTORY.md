@@ -6,16 +6,16 @@
 |---|---|
 | Plugin name | Offline Character Order |
 | Plugin ID | offline-character-order |
-| Release version | 0.9.37 |
-| Inventory updated | 2026-11-08 |
-| Source revision | v0.9.37 release tag (commit on main after v0.9.36) |
-| D2R build(s) audited | D2R 3.3.93847; in-game validation reported for v0.9.36; v0.9.37 runtime not revalidated |
+| Release version | 1.9.37 |
+| Inventory updated | 2026-11-27 |
+| Source revision | v1.9.37 release source |
+| D2R build(s) audited | D2R 3.3.93847; in-game validation reported for v0.9.36; v1.9.37 runtime not revalidated |
 | D2RLoader SDK / Plugin ABI | D2RLoader PluginSDK 0.4.0, commit 03a5af9e0feb3f95f95e148e330e01f6635950df / Plugin ABI 4 |
 | Audit status | Complete |
 
 ## Scope and method
 
-Inspected plugin-owned files under src/ (plugin.cpp, plugin.rc, and sort_panel_layout.hpp), CMakeLists.txt, and the v0.9.36 main branch. Searched for direct hook and patch installation sites. The v0.9.37 SDK/API naming migration and Release build do not change hook sites.
+Inspected plugin-owned files under src/ (plugin.cpp, plugin.rc, and sort_panel_layout.hpp), CMakeLists.txt, and the v0.9.36 main branch. Searched for direct hook and patch installation sites. The v1.9.37 SDK/API naming migration and Release build do not change hook sites.
 
 ## Hook sites
 
@@ -32,4 +32,6 @@ Inspected plugin-owned files under src/ (plugin.cpp, plugin.rc, and sort_panel_l
 
 ## Audit notes
 
-Source audit completed for v0.9.37. Release changes the SDK dependency to 0.4.0 / ABI 4 and rebuilds in Release configuration; no hook-site changes from v0.9.36. Runtime behavior has not been retested for v0.9.37. The workspace aggregate identifies RuffDood Offline Character Order as sharing CharacterSelectEvent RVA 0x61FDF0.
+Source audit completed for v1.9.37. Release changes the SDK dependency to 0.4.0 / ABI 4 and rebuilds in Release configuration; no hook-site changes from v0.9.36. Runtime behavior has not been retested for v1.9.37. The workspace aggregate identifies RuffDood Offline Character Order as sharing CharacterSelectEvent RVA 0x61FDF0.
+
+Release 1.9.37 review: no native hook, patch, vtable, or OS input/message hook targets changed. Existing validation limits remain applicable.
