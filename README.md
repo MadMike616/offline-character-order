@@ -93,6 +93,8 @@ or the active mod's plugin folder:
 
 Launch D2R through D2RLoader and open the Offline character selection screen. D2RLoader creates `d2rloader/config/offline-character-order.toml` the first time the plugin loads. The plugin is intended for the Offline list only and uses D2RLoader's ABI 4 resource, panel, shared-event, widget, and UI-thread services. Ctrl+W/S are captured only while the Offline character selector is active and Custom mode is selected.
 
+Download the DLL and `SHA256SUMS.txt` from the same release to verify the binary. Keep your existing TOML when updating so your layout and saved custom character order are preserved.
+
 ## Compatibility note
 
 The plugin targets Windows x64 and D2RLoader Plugin ABI 4. Sorting, selection synchronization, arrow controls, immediate panel close on entering gameplay, Custom-mode Ctrl+W/Ctrl+S ordering, and preview/frame synchronization after deleting a character were validated in-game with v0.9.36 on D2R 3.3.93847. The author confirmed versions after 0.9.30 work with both Steam and non-Steam game installs. Version 0.9.37 updates the SDK pin to stable SDK 0.4.0 and is built with the Release configuration; its hook sites are unchanged. Runtime behavior for this rebuild has not been revalidated in-game. The character-list hook uses build-specific addresses and expected-byte checks. If a game update changes those structures, the plugin is designed to reject unknown layouts rather than reorder an unvalidated list.
