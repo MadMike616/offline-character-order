@@ -10,7 +10,7 @@
 | Inventory updated | 2026-12-08 |
 | Source revision | Release runtime/config SHA-256 63505efde276bd6a3f7ca1fdafcb2d86f95d42d09b5d2c283b80e85712763ae5 |
 | D2R build(s) audited | D2R 3.3.93847; in-game validation reported for v0.9.36; v1.9.37 runtime not revalidated |
-| D2RLoader SDK / Plugin ABI | SDK 0.4.0, ABI 5 |
+| D2RLoader SDK / Plugin ABI | SDK 0.5.0, ABI 5 |
 | Audit status | Complete |
 
 ## Scope and method

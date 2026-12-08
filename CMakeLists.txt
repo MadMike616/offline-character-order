@@ -4,13 +4,13 @@ project(OfflineCharacterOrder VERSION 1.9.38 LANGUAGES CXX RC)
 
 include(FetchContent)
 
-# Pin the official stable SDK 0.4.0 revision (Plugin ABI 4).
+# Pin the official stable SDK 0.5.0 revision (Plugin ABI 4).
 set(D2RLPLUGIN_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(D2RLPLUGIN_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     D2RLoaderPluginSDK
     GIT_REPOSITORY https://github.com/D2RLoader/PluginSDK.git
-    GIT_TAG 0c9b99a032c88d6326f791b0b097eec80f943c4e
+    GIT_TAG 8d6bf3633554800f0f870d9ae84fc1935ce223a3
     GIT_PROGRESS TRUE
 )
 FetchContent_MakeAvailable(D2RLoaderPluginSDK)
