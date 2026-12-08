@@ -1,8 +1,8 @@
 # Offline Character Order
 
-Current release: 1.9.37. Removed verbose character and widget diagnostic logging. Sorting controls and saved custom orders are unchanged.
+Current release: **1.9.38**. Windows x64; **D2RLoader 1.4.1-beta / Plugin ABI 5**. Built with PluginSDK 0.4.0, pinned to `0c9b99a032c88d6326f791b0b097eec80f943c4e`. Existing native byte/layout validation remains enabled.
 
-**Version 0.9.37** is a D2RLoader plugin that sorts the Offline character list in Diablo II: Resurrected. D2RLoader lists the author as MadMike. It changes the order of the character rows and their click targets, and keeps the preview and selection border synchronized. It does not edit character save files. The sort panel hides while modal overlays are open and closes when navigating away from character select.
+**Version 1.9.38** is a D2RLoader plugin that sorts the Offline character list in Diablo II: Resurrected. D2RLoader lists the author as MadMike. It changes the order of the character rows and their click targets, and keeps the preview and selection border synchronized. It does not edit character save files. The sort panel hides while modal overlays are open and closes when navigating away from character select.
 
 ## Sort modes
 
@@ -75,7 +75,7 @@ cmake -S . -B build -A x64
 cmake --build build --config Release --target offline_character_order
 ```
 
-The DLL is written to `build/Release/d2rl-offline-character-order.dll`. The CMake file pins the stable SDK 0.4.0 (Plugin ABI 4) to commit `03a5af9e0feb3f95f95e148e330e01f6635950df` from [D2RLoader/PluginSDK](https://github.com/D2RLoader/PluginSDK).
+The DLL is written to `build/Release/d2rl-offline-character-order.dll`. The CMake file pins the stable SDK 0.4.0 (Plugin ABI 5) to commit `0c9b99a032c88d6326f791b0b097eec80f943c4e` from [D2RLoader/PluginSDK](https://github.com/D2RLoader/PluginSDK).
 
 The `.sprite` files in `assets/native` are the UI resources embedded in the DLL at compile time.
 
@@ -93,10 +93,15 @@ or the active mod's plugin folder:
 <D2R folder>/mods/<mod name>/d2rloader/plugins/
 ```
 
-Launch D2R through D2RLoader and open the Offline character selection screen. D2RLoader creates `d2rloader/config/offline-character-order.toml` the first time the plugin loads. The plugin is intended for the Offline list only and uses D2RLoader's ABI 4 resource, panel, shared-event, widget, and UI-thread services. Ctrl+W/S are captured only while the Offline character selector is active and Custom mode is selected.
+Launch D2R through D2RLoader and open the Offline character selection screen. D2RLoader creates `d2rloader/config/offline-character-order.toml` the first time the plugin loads. The plugin is intended for the Offline list only and uses D2RLoader's ABI 5 resource, panel, shared-event, widget, and UI-thread services. Ctrl+W/S are captured only while the Offline character selector is active and Custom mode is selected.
 
 Download the DLL and `SHA256SUMS.txt` from the same release to verify the binary. Keep your existing TOML when updating so your layout and saved custom character order are preserved.
 
 ## Compatibility note
 
-The plugin targets Windows x64 and D2RLoader Plugin ABI 4. Sorting, selection synchronization, arrow controls, immediate panel close on entering gameplay, Custom-mode Ctrl+W/Ctrl+S ordering, and preview/frame synchronization after deleting a character were validated in-game with v0.9.36 on D2R 3.3.93847. The author confirmed versions after 0.9.30 work with both Steam and non-Steam game installs. Version 0.9.37 updates the SDK pin to stable SDK 0.4.0 and is built with the Release configuration; its hook sites are unchanged. Runtime behavior for this rebuild has not been revalidated in-game. The character-list hook uses build-specific addresses and expected-byte checks. If a game update changes those structures, the plugin is designed to reject unknown layouts rather than reorder an unvalidated list.
+The plugin targets Windows x64 and D2RLoader Plugin ABI 5. Sorting, selection synchronization, arrow controls, immediate panel close on entering gameplay, Custom-mode Ctrl+W/Ctrl+S ordering, and preview/frame synchronization after deleting a character were validated in-game with v0.9.36 on D2R 3.3.93847. The author confirmed versions after 0.9.30 work with both Steam and non-Steam game installs. Version 0.9.37 updates the SDK pin to stable SDK 0.4.0 and is built with the Release configuration; its hook sites are unchanged. Runtime behavior for this rebuild has not been revalidated in-game. The character-list hook uses build-specific addresses and expected-byte checks. If a game update changes those structures, the plugin is designed to reject unknown layouts rather than reorder an unvalidated list.
+
+
+If you redistribute this plugin or a modified version, credit to **MadMike** in your README or release description is appreciated. This credit is optional under the MIT License and is not an additional license condition. MIT's copyright and license notice requirements still apply.
+
+ABI 5 configuration: embedded defaults include `[iht] exclude = false`; existing exclusion choices and settings are retained. A previously absent loader TOML can be created from these defaults on first load.

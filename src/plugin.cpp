@@ -114,6 +114,9 @@ custom_order = []
 #[[seeds]]
 #name = "Example"
 #seed = 0x12345678
+
+[iht]
+exclude = false
 )toml";
 
 enum class SortMode : std::uint8_t {
@@ -274,7 +277,7 @@ constexpr D2RL::PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "offline-character-order",
     .name = "Offline Character Order",
-    .version = "1.9.37",
+    .version = "1.9.38",
     .author = "MadMike",
     .description = "Sorts Offline characters with an in-game sort mode panel.",
     .flags = D2RL::PluginFlags::Client | D2RL::PluginFlags::NativeHooks,
@@ -1165,7 +1168,7 @@ auto UpdateRows(void* list, bool* existingDatasetChanged = nullptr) -> bool {
     if (displaySelectedIndex >= 0) {
         if (!SelectionOffsetKnown || !SyncSelectionOverlay(list, displaySelectedIndex)) {
             D2RL::LogWarn(Context,
-            "OfflineCharacterOrder 1.9.37: selection overlay could not be synchronized; row order remains applied.");
+            "OfflineCharacterOrder 1.9.38: selection overlay could not be synchronized; row order remains applied.");
         }
     }
 
@@ -1801,7 +1804,7 @@ auto __cdecl OnSortPanelUiMessage(
     CustomModeActive.store(CurrentMode == SortMode::Custom,
         std::memory_order_release);
     if (!PersistCurrentSortMode()) {
-        Context->LogWarn("OfflineCharacterOrder 1.9.37: selected sort mode is active, but the config file could not be updated.");
+        Context->LogWarn("OfflineCharacterOrder 1.9.38: selected sort mode is active, but the config file could not be updated.");
     }
     SortModeApplyPending.store(true, std::memory_order_release);
     RefreshSortPanelLabel();
@@ -1827,7 +1830,7 @@ void __cdecl SortPanelUiCallback(const D2RL::PluginContext*, void*) noexcept {
             Context, SortPanelRegistrationHandle);
         if (result != D2RL::Panels::Result::Success) {
             D2RL::LogWarnF(Context,
-                "OfflineCharacterOrder 1.9.37: sort panel could not be opened (result=%u).",
+                "OfflineCharacterOrder 1.9.38: sort panel could not be opened (result=%u).",
                 static_cast<unsigned>(result));
             return;
         }
@@ -1844,10 +1847,10 @@ void __cdecl SortPanelUiCallback(const D2RL::PluginContext*, void*) noexcept {
         if (ReadField(activePanel, CharacterSelectListOffset, list) && list != 0) {
             try {
                 if (!UpdateRows(reinterpret_cast<void*>(list))) {
-                    Context->LogWarn("OfflineCharacterOrder 1.9.37: selected sort mode could not be applied to the current character list.");
+                    Context->LogWarn("OfflineCharacterOrder 1.9.38: selected sort mode could not be applied to the current character list.");
                 }
             } catch (...) {
-                Context->LogError("OfflineCharacterOrder 1.9.37: sort mode update failed; the current list was left unchanged.");
+                Context->LogError("OfflineCharacterOrder 1.9.38: sort mode update failed; the current list was left unchanged.");
             }
         }
     }
@@ -1869,7 +1872,7 @@ void ScheduleSortPanelSync() noexcept {
     if (result != D2RL::Threads::Result::Success) {
         SortPanelSyncPending.store(false, std::memory_order_release);
         D2RL::LogWarnF(Context,
-            "OfflineCharacterOrder 1.9.37: sort panel UI scheduling failed with result=%u.",
+            "OfflineCharacterOrder 1.9.38: sort panel UI scheduling failed with result=%u.",
             static_cast<unsigned>(result));
     }
 }
@@ -1952,7 +1955,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
                 D2RL::ResourceServiceRequiredSize)
             || SortPanelResourceService->registerResource == nullptr
             || SortPanelResourceService->unregisterResource == nullptr) {
-        context->LogWarn("OfflineCharacterOrder 1.9.37: ResourceService is unavailable; the sort buttons will not be shown.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: ResourceService is unavailable; the sort buttons will not be shown.");
         return false;
     }
     if (context->QueryService(&SortPanelService)
@@ -1964,7 +1967,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
             || SortPanelService->getPanelInfo == nullptr
             || SortPanelService->openPanel == nullptr
             || SortPanelService->closePanel == nullptr) {
-        context->LogWarn("OfflineCharacterOrder 1.9.37: PanelService is unavailable; the sort buttons will not be shown.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: PanelService is unavailable; the sort buttons will not be shown.");
         return false;
     }
     if (context->QueryService(&SortPanelEventService)
@@ -1973,7 +1976,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
                 D2RL::SharedEventServiceRequiredSize)
             || SortPanelEventService->registerUiMessageListener == nullptr
             || SortPanelEventService->unregisterUiMessageListener == nullptr) {
-        context->LogWarn("OfflineCharacterOrder 1.9.37: SharedEventService is unavailable; the sort buttons will not be shown.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: SharedEventService is unavailable; the sort buttons will not be shown.");
         return false;
     }
     if (context->QueryService(&SortPanelWidgetService)
@@ -1984,7 +1987,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
             || SortPanelWidgetService->findWidget == nullptr
             || SortPanelWidgetService->setWidgetVisible == nullptr) {
         SortPanelWidgetService = nullptr;
-        context->LogWarn("OfflineCharacterOrder 1.9.37: WidgetService is unavailable; the mode label cannot be synchronized.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: WidgetService is unavailable; the mode label cannot be synchronized.");
         return false;
     }
     std::vector<std::uint8_t> leftArrow;
@@ -1996,7 +1999,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
                 rightArrow)
             || !LoadEmbeddedResource(OFFLINE_CHARACTER_ORDER_MODE_PLAQUE_RESOURCE_ID,
                 modePlaque)) {
-        context->LogWarn("OfflineCharacterOrder 1.9.37: embedded sort artwork could not be loaded.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: embedded sort artwork could not be loaded.");
         return false;
     }
     if (!BuildSortPanelLayout()) {
@@ -2016,7 +2019,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
             || !RegisterSortPanelResource(context,
                 OfflineCharacterOrder::SortPanel::PlaqueResourcePath,
                 modePlaque.data(), modePlaque.size(), SortPanelArtworkHandles[2])) {
-        context->LogWarn("OfflineCharacterOrder 1.9.37: sort panel layout or artwork registration failed.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: sort panel layout or artwork registration failed.");
         UnregisterSortPanelResources();
         return false;
     }
@@ -2029,7 +2032,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
     if (SortPanelService->registerPanel(context, &panel,
             &SortPanelRegistrationHandle) != D2RL::Panels::Result::Success
             || SortPanelRegistrationHandle == D2RL::Panels::InvalidHandle) {
-        context->LogWarn("OfflineCharacterOrder 1.9.37: sort panel could not be registered.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: sort panel could not be registered.");
         UnregisterSortPanelResources();
         return false;
     }
@@ -2045,7 +2048,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
     if (SortPanelEventService->registerUiMessageListener(context, &listener,
             &SortPanelMessageHandle) != D2RL::SharedEvents::Result::Success
             || SortPanelMessageHandle == D2RL::SharedEvents::InvalidHandle) {
-        context->LogWarn("OfflineCharacterOrder 1.9.37: sort panel arrow listener could not be registered.");
+        context->LogWarn("OfflineCharacterOrder 1.9.38: sort panel arrow listener could not be registered.");
         (void)SortPanelService->unregisterPanel(context,
             SortPanelRegistrationHandle);
         SortPanelRegistrationHandle = D2RL::Panels::InvalidHandle;
@@ -2080,7 +2083,7 @@ auto InitializeSortPanel(const D2RL::PluginContext* context) noexcept -> bool {
         GameplayLifecycleService = nullptr;
         return false;
     }
-    context->LogInfo("OfflineCharacterOrder 1.9.37: Offline sort arrows registered.");
+    context->LogInfo("OfflineCharacterOrder 1.9.38: Offline sort arrows registered.");
     return true;
 }
 
@@ -2140,7 +2143,7 @@ void __cdecl DeferredUiSortCallback(
         if (!UpdateRows(reinterpret_cast<void*>(list))) {
             if (!ReportedRowAccessFailure.exchange(true, std::memory_order_acq_rel)
                     && Context != nullptr) {
-                Context->LogWarn("OfflineCharacterOrder 1.9.37: deferred row layout validation failed; no changes were made in that update.");
+                Context->LogWarn("OfflineCharacterOrder 1.9.38: deferred row layout validation failed; no changes were made in that update.");
             }
         } else {
             ObserveStableCustomOrderList(reinterpret_cast<void*>(list));
@@ -2149,7 +2152,7 @@ void __cdecl DeferredUiSortCallback(
         Operational.store(false, std::memory_order_release);
         DeferredUiUpdateBudget.store(0, std::memory_order_release);
         if (Context != nullptr) {
-            Context->LogError("OfflineCharacterOrder 1.9.37: deferred UI update failed; sorting was disabled for this session.");
+            Context->LogError("OfflineCharacterOrder 1.9.38: deferred UI update failed; sorting was disabled for this session.");
         }
         return;
     }
@@ -2175,7 +2178,7 @@ void ScheduleDeferredUiSortUpdate() noexcept {
         DeferredUiUpdateBudget.store(0, std::memory_order_release);
         if (Context != nullptr) {
             D2RL::LogWarnF(Context,
-                "OfflineCharacterOrder 1.9.37: UI-thread scheduling failed with result=%u.",
+                "OfflineCharacterOrder 1.9.38: UI-thread scheduling failed with result=%u.",
                 static_cast<unsigned>(result));
         }
     }
@@ -2264,12 +2267,12 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
         if (!UpdateRows(reinterpret_cast<void*>(list), &datasetChangedBeforeEvent)
                 && !ReportedRowAccessFailure.exchange(true, std::memory_order_acq_rel)
                 && Context != nullptr) {
-            Context->LogWarn("OfflineCharacterOrder 1.9.37: row layout validation failed; no changes were made in that update.");
+            Context->LogWarn("OfflineCharacterOrder 1.9.38: row layout validation failed; no changes were made in that update.");
         }
     } catch (...) {
         Operational.store(false, std::memory_order_release);
         if (Context != nullptr) {
-            Context->LogError("OfflineCharacterOrder 1.9.37: update failed before the native event; sorting was disabled for this session.");
+            Context->LogError("OfflineCharacterOrder 1.9.38: update failed before the native event; sorting was disabled for this session.");
         }
     }
 
@@ -2342,13 +2345,13 @@ auto __fastcall CharacterSelectEventHook(void* panel, void* event) noexcept -> v
                 && !UpdateRows(reinterpret_cast<void*>(list))
                 && !ReportedRowAccessFailure.exchange(true, std::memory_order_acq_rel)
                 && Context != nullptr) {
-            Context->LogWarn("OfflineCharacterOrder 1.9.37: row layout validation failed after the native event; no changes were made in that update.");
+            Context->LogWarn("OfflineCharacterOrder 1.9.38: row layout validation failed after the native event; no changes were made in that update.");
         }
     } catch (...) {
         Operational.store(false, std::memory_order_release);
         DeferredUiUpdateBudget.store(0, std::memory_order_release);
         if (Context != nullptr) {
-            Context->LogError("OfflineCharacterOrder 1.9.37: update failed after the native event; sorting was disabled for this session.");
+            Context->LogError("OfflineCharacterOrder 1.9.38: update failed after the native event; sorting was disabled for this session.");
         }
     }
 
@@ -2401,20 +2404,20 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(
             || UiThreadService->serviceSize < D2RL::ThreadServiceRequiredSize
             || UiThreadService->runOnUiThread == nullptr) {
         UiThreadService = nullptr;
-        Context->LogWarn("OfflineCharacterOrder 1.9.37: UI-thread service unavailable; deferred refresh will be skipped.");
+        Context->LogWarn("OfflineCharacterOrder 1.9.38: UI-thread service unavailable; deferred refresh will be skipped.");
     }
     if (!Context->InstallInlineHook(CharacterSelectEventRva,
             CharacterSelectEventExpected.data(),
             static_cast<std::uint32_t>(CharacterSelectEventExpected.size()),
             CharacterSelectEventHook, &OriginalCharacterSelectEvent)
             || OriginalCharacterSelectEvent == nullptr) {
-        Context->LogError("OfflineCharacterOrder 1.9.37: CharacterSelectPanel event hook could not be installed.");
+        Context->LogError("OfflineCharacterOrder 1.9.38: CharacterSelectPanel event hook could not be installed.");
         return false;
     }
     (void)InitializeSortPanel(Context);
     Operational.store(true, std::memory_order_release);
     D2RL::LogInfoF(Context,
-        "Offline Character Order 1.9.37 active; mode=%s, changes apply only to the Offline character list.",
+        "Offline Character Order 1.9.38 active; mode=%s, changes apply only to the Offline character list.",
         ModeName(CurrentMode));
     return true;
 }

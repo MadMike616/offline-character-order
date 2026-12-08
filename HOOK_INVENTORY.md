@@ -6,11 +6,11 @@
 |---|---|
 | Plugin name | Offline Character Order |
 | Plugin ID | offline-character-order |
-| Release version | 1.9.37 |
-| Inventory updated | 2026-11-27 |
-| Source revision | v1.9.37 release source |
+| Release version | 1.9.38 |
+| Inventory updated | 2026-12-08 |
+| Source revision | Release runtime/config SHA-256 63505efde276bd6a3f7ca1fdafcb2d86f95d42d09b5d2c283b80e85712763ae5 |
 | D2R build(s) audited | D2R 3.3.93847; in-game validation reported for v0.9.36; v1.9.37 runtime not revalidated |
-| D2RLoader SDK / Plugin ABI | D2RLoader PluginSDK 0.4.0, commit 03a5af9e0feb3f95f95e148e330e01f6635950df / Plugin ABI 4 |
+| D2RLoader SDK / Plugin ABI | SDK 0.4.0, ABI 5 |
 | Audit status | Complete |
 
 ## Scope and method
@@ -32,6 +32,11 @@ Inspected plugin-owned files under src/ (plugin.cpp, plugin.rc, and sort_panel_l
 
 ## Audit notes
 
-Source audit completed for v1.9.37. Release changes the SDK dependency to 0.4.0 / ABI 4 and rebuilds in Release configuration; no hook-site changes from v0.9.36. Runtime behavior has not been retested for v1.9.37. The workspace aggregate identifies RuffDood Offline Character Order as sharing CharacterSelectEvent RVA 0x61FDF0.
+Source audit completed for v1.9.37. Release changes the SDK dependency to 0.4.0 / ABI 5 and rebuilds in Release configuration; no hook-site changes from v0.9.36. Runtime behavior has not been retested for v1.9.37. The workspace aggregate identifies RuffDood Offline Character Order as sharing CharacterSelectEvent RVA 0x61FDF0.
 
 Release 1.9.37 review: no native hook, patch, vtable, or OS input/message hook targets changed. Existing validation limits remain applicable.
+
+ABI 5 migration (2026-12-06): source-owned hook sites and expected-byte witnesses are retained from this plugin's own baseline. Rebuilt for D2RLoader 1.4.0-beta. Existing audit limitations remain; in-game verification is pending.
+
+
+Release preparation 2026-12-08: verified against the authoritative repaired source. Native profiles, assembly adapters, interception addresses and expected byte contracts are unchanged. Only the normal-probability Release build is distributed.

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.29)
 
-project(OfflineCharacterOrder VERSION 1.9.37 LANGUAGES CXX RC)
+project(OfflineCharacterOrder VERSION 1.9.38 LANGUAGES CXX RC)
 
 include(FetchContent)
 
@@ -10,7 +10,7 @@ set(D2RLPLUGIN_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     D2RLoaderPluginSDK
     GIT_REPOSITORY https://github.com/D2RLoader/PluginSDK.git
-    GIT_TAG 03a5af9e0feb3f95f95e148e330e01f6635950df
+    GIT_TAG 0c9b99a032c88d6326f791b0b097eec80f943c4e
     GIT_PROGRESS TRUE
 )
 FetchContent_MakeAvailable(D2RLoaderPluginSDK)

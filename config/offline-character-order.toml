@@ -49,3 +49,6 @@ label_font_size = 0
 # In Custom mode, select a character and press Ctrl+W to move it up or Ctrl+S
 # to move it down. The plugin removes names absent from a stable character list.
 custom_order = []
+
+[iht]
+exclude = false
