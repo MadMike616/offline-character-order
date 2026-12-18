@@ -1,4 +1,6 @@
-# Offline Character Order 1.9.38
+# Changelog
+
+## 1.9.38
 
 - Update offline character ordering to Plugin ABI 5 without changing saved custom orders.
 
